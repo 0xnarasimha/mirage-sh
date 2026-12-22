@@ -2,6 +2,8 @@
 
 MIRAGE-SH is a terminal-native deception layer for SSH intrusion exercises. It gives an operator two panes in one window: a decoy Linux shell on the left and a live detection log on the right. Every command typed in the shell — locally, in the browser console, or through a real SSH client — is classified and scored in the detection pane with no GUI charts.
 
+![Decoy shell and detection log side by side](docs/console.png)
+
 The virtual machines, files, users and processes are synthetic. Nothing typed in the shell runs on the host machine. The detection covers activity inside the decoy session; it does not intercept traffic to a real SSH server on port 22.
 
 ## Quick start
