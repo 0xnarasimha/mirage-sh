@@ -1,0 +1,13 @@
+.venv/
+.env
+.env.*
+__pycache__/
+.pytest_cache/
+*.pyc
+.superpowers/
+.opencode/node_modules/
+.firecrawl/
+SUBMISSION.md
+demo/
+build.md
+.archify/

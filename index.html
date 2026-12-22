@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>MIRAGE-SH | console</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;display:grid;grid-template-columns:1fr 1fr;height:100dvh;background:#080a0c;color:#d8e0e7;font:15px/1.55 "IBM Plex Mono",monospace}
+section{min-width:0;overflow:auto;padding:16px;scrollbar-width:thin;scrollbar-color:#43525b transparent}
+#terminal{cursor:text}
+#events{border-left:1px solid #394047;color:#95c9db}
+div{white-space:pre-wrap;overflow-wrap:anywhere}
+.event{margin-bottom:.7em}
+.alert,.error{color:#ff8585}
+.prompt{color:#64e9a0;font-weight:bold}
+form{display:flex;gap:.6em;flex-wrap:wrap}
+input{font:inherit;background:none;color:inherit;caret-color:#64e9a0;border:0;outline:0;padding:0;min-width:5em;flex:1}
+@media(max-width:780px){
+  body{grid-template-columns:1fr;grid-template-rows:1fr 1fr;font-size:13px}
+  #events{border-left:0;border-top:1px solid #394047}
+  section{padding:10px}
+}
+</style>
+</head>
+<body>
+<section id="terminal" aria-label="Decoy shell">
+  <div id="transcript" role="log"></div>
+  <form id="form" autocomplete="off">
+    <label for="input" class="prompt" id="prompt"></label>
+    <input id="input" aria-label="Command" maxlength="256" autocapitalize="off" spellcheck="false" disabled>
+  </form>
+</section>
+<section id="events" role="log" aria-label="Defender events"></section>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const input = $("input"), terminal = $("terminal"), events = $("events"), transcript = $("transcript");
+const lines = [];
+let socket, config, cursor = 0, draft = "";
+function append(pane, text, style="") {
+  const row = document.createElement("div");
+  row.textContent = text;
+  row.className = style;
+  pane.append(row);
+  if (pane.childElementCount > 100) pane.firstElementChild.remove();
+  const scroll = pane === events ? events : terminal;
+  scroll.scrollTop = scroll.scrollHeight;
+}
+function unlock() {
+  input.disabled = false;
+  if (innerWidth > 780) input.focus({preventScroll:true});
+}
+function connect() {
+  if (socket) socket.close();
+  input.disabled = true;
+  $("prompt").textContent = "";
+  transcript.replaceChildren();
+  events.replaceChildren();
+  lines.length = cursor = 0;
+  draft = input.value = "";
+  const current = socket = new WebSocket("ws://" + location.host + "/ws");
+  current.onmessage = message => {
+    if (socket !== current) return;
+    const e = JSON.parse(message.data);
+    if (e.type === "ready") {
+      config = e;
+      $("prompt").textContent = e.prompt;
+      unlock();
+      return;
+    }
+    if (e.type === "error") {
+      append(transcript, e.message, "error");
+      unlock();
+      return;
+    }
+    if (e.kind === "clear") transcript.replaceChildren();
+    else append(transcript, e.before+" "+e.command+(e.stdout ? "\n"+e.stdout : ""));
+    $("prompt").textContent = e.prompt;
+    append(events, e.log, e.alert ? "event alert" : "event");
+    if (e.transport === "web") {
+      if (e.kind === "logout") { connect(); return; }
+      if (e.command === "help") append(transcript, ":ssh   :status   :reset");
+      unlock();
+    }
+  };
+  current.onclose = () => {
+    if (current !== socket) return;
+    input.disabled = true;
+    append(events,"Disconnected. Reload to reconnect.","error");
+  };
+}
+$("form").onsubmit = event => {
+  event.preventDefault();
+  const text = input.value;
+  if (input.disabled || !text.trim() || socket.readyState !== WebSocket.OPEN) return;
+  input.value = draft = "";
+  if (text === ":reset") { connect(); return; }
+  if (text === ":ssh") { append(events, config.ssh || "SSH disabled. Start with MIRAGE_SSH=1."); return; }
+  if (text === ":status") { append(events,`source=${config.source}  ssh=${config.ssh ? "127.0.0.1:8022" : "off"}`); return; }
+  lines.push(text);
+  if (lines.length > 100) lines.shift();
+  cursor = lines.length;
+  input.disabled = true;
+  socket.send(JSON.stringify({type:"command", text}));
+};
+terminal.onclick = () => { if (!getSelection().toString()) input.focus(); };
+input.onkeydown = event => {
+  if (event.key==="Enter" && event.repeat) event.preventDefault();
+  if (!["ArrowUp","ArrowDown"].includes(event.key)) return;
+  event.preventDefault();
+  if (cursor===lines.length) draft=input.value;
+  cursor=Math.min(lines.length,Math.max(0,cursor+(event.key==="ArrowUp"?-1:1)));
+  input.value=lines[cursor]??draft;
+};
+connect();
+</script>
+</body>
+</html>
